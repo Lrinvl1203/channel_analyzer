@@ -247,6 +247,44 @@
             margin-top: 40px;
         }
 
+        /* Compare Tab */
+        .compare-section {
+            margin-top: 20px;
+        }
+        .compare-controls {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .channel-checkbox-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 10px;
+            margin: 10px 0 20px 0;
+        }
+        .channel-checkbox-item {
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+        .compare-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+        @media (min-width: 1024px) {
+            .compare-grid {
+                grid-template-columns: 2fr 1fr;
+            }
+        }
+
         .video-section h3 {
             color: #2c3e50;
             margin-bottom: 20px;
@@ -568,6 +606,7 @@
             <button class="tab" onclick="switchTab('channel-detail')">📊 채널 상세</button>
             <button class="tab" onclick="switchTab('popular-videos')">🔥 인기 영상</button>
             <button class="tab" onclick="switchTab('all-videos')">🎬 전체 영상</button>
+            <button class="tab" onclick="switchTab('compare')">🏁 비교</button>
             <button class="tab" onclick="switchTab('logs')">📝 로그</button>
         </div>
 
@@ -668,6 +707,32 @@
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Compare Tab -->
+            <div id="compare-content" class="tab-panel">
+                <div class="channel-detail-section">
+                    <h3>🏁 채널 비교</h3>
+                    <div class="compare-section">
+                        <div class="compare-controls">
+                            <button class="btn btn-secondary" onclick="renderCompareSelector()">채널 선택 새로고침</button>
+                            <button class="btn btn-success" onclick="runChannelComparison()">선택 채널 비교</button>
+                            <small style="color:#666">최대 5개 채널을 선택하세요.</small>
+                        </div>
+                        <div id="compareSelector" class="channel-checkbox-list"></div>
+
+                        <div class="compare-grid">
+                            <div>
+                                <h4 style="margin-bottom:10px;color:#2c3e50">지표 비교</h4>
+                                <div id="compareTableContainer" style="overflow-x:auto"></div>
+                            </div>
+                            <div>
+                                <h4 style="margin-bottom:10px;color:#2c3e50">요약 인사이트</h4>
+                                <div id="compareInsights" class="info">채널을 선택하고 비교를 실행하세요.</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1969,6 +2034,8 @@
                 showPopularVideos();
             } else if (tabName === 'all-videos') {
                 showAllVideos();
+            } else if (tabName === 'compare') {
+                renderCompareSelector();
             } else if (tabName === 'logs') {
                 updateLogDisplay();
             }
@@ -2132,6 +2199,105 @@
             document.getElementById('dataPreviewContainer').style.display = 'none';
             currentPreviewData = null;
             currentPreviewType = null;
+        }
+
+        // Compare Tab Functions
+        function renderCompareSelector() {
+            const selector = document.getElementById('compareSelector');
+            if (!selector) return;
+            if (channelList.length === 0) {
+                selector.innerHTML = `<div class="info">채널 목록에 채널을 먼저 추가하세요.</div>`;
+                return;
+            }
+            selector.innerHTML = channelList.map(ch => `
+                <label class="channel-checkbox-item">
+                    <input type="checkbox" name="compareCh" value="${ch.channelId}" ${currentSelectedChannel && currentSelectedChannel.channelId===ch.channelId ? 'checked' : ''} />
+                    ${ch.thumbnail ? `<img src="${ch.thumbnail}" style="width:24px;height:24px;border-radius:4px">` : ''}
+                    <span style="font-weight:600">${truncateText(ch.title, 18)}</span>
+                    <span style="color:#666;margin-left:auto">${formatNumber(ch.subscriberCount)} subs</span>
+                </label>
+            `).join('');
+        }
+
+        async function runChannelComparison() {
+            const checked = Array.from(document.querySelectorAll('input[name="compareCh"]:checked'))
+                .slice(0, 5)
+                .map(inp => inp.value);
+            if (checked.length < 2) {
+                showStatus('비교하려면 최소 2개 채널을 선택하세요.', 'error');
+                return;
+            }
+
+            const compareData = [];
+            for (const channelId of checked) {
+                try {
+                    const info = await getChannelInfo(channelId);
+                    if (info) {
+                        compareData.push({
+                            channelId,
+                            title: channelList.find(c=>c.channelId===channelId)?.title || info.title,
+                            subscriberCount: info.subscriberCount,
+                            viewCount: info.viewCount,
+                            videoCount: info.videoCount,
+                            publishedAt: info.publishedAt,
+                            avgDailyViews: calculateAvgDailyViews(info.viewCount, info.publishedAt)
+                        });
+                    }
+                    await new Promise(r=>setTimeout(r, 120));
+                } catch {}
+            }
+
+            renderCompareTable(compareData);
+            renderCompareInsights(compareData);
+        }
+
+        function renderCompareTable(data) {
+            const container = document.getElementById('compareTableContainer');
+            if (!container) return;
+            if (!data || data.length === 0) {
+                container.innerHTML = '<div class="error">데이터가 없습니다.</div>';
+                return;
+            }
+
+            const headers = ['채널명','구독자 수','총 조회수','영상 수','채널 생성일','일간 평균 조회수'];
+            const rows = data.map(d => [
+                d.title,
+                formatNumber(d.subscriberCount),
+                formatNumber(d.viewCount),
+                formatNumber(d.videoCount),
+                formatDate(d.publishedAt),
+                formatNumber(d.avgDailyViews)
+            ]);
+
+            let html = '<table class="preview-table" style="min-width:700px">';
+            html += '<thead><tr>' + headers.map(h=>`<th>${h}</th>`).join('') + '</tr></thead>';
+            html += '<tbody>' + rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('') + '</tbody>';
+            html += '</table>';
+            container.innerHTML = html;
+        }
+
+        function renderCompareInsights(data) {
+            const box = document.getElementById('compareInsights');
+            if (!box) return;
+            if (!data || data.length === 0) {
+                box.innerHTML = '채널을 선택하고 비교를 실행하세요.';
+                return;
+            }
+
+            const bySubs = [...data].sort((a,b)=>b.subscriberCount-a.subscriberCount)[0];
+            const byViews = [...data].sort((a,b)=>b.viewCount-a.viewCount)[0];
+            const byAvgDaily = [...data].sort((a,b)=>b.avgDailyViews-a.avgDailyViews)[0];
+            const byProductivity = [...data].sort((a,b)=> (b.viewCount/(b.videoCount||1)) - (a.viewCount/(a.videoCount||1)) )[0];
+
+            box.className = 'success';
+            box.innerHTML = `
+                <div><strong>최다 구독자</strong>: ${bySubs.title} (${formatNumber(bySubs.subscriberCount)})</div>
+                <div><strong>최다 누적 조회</strong>: ${byViews.title} (${formatNumber(byViews.viewCount)})</div>
+                <div><strong>일간 평균 조회 상위</strong>: ${byAvgDaily.title} (${formatNumber(byAvgDaily.avgDailyViews)}/일)</div>
+                <div><strong>영상당 평균 조회 상위</strong>: ${byProductivity.title} (${formatNumber(Math.round(byProductivity.viewCount/(byProductivity.videoCount||1)))})</div>
+                <hr style="margin:10px 0;border:none;border-top:1px solid #eee">
+                <small style="color:#555">활용 팁: 상위 채널의 업로드 요일·길이·제목 키워드를 벤치마킹하고, 일간 평균 조회수가 높은 주제에 리소스를 집중하세요.</small>
+            `;
         }
 
         function exportCurrentPreview() {
