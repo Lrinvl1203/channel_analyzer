@@ -1,0 +1,39 @@
+{
+  "name": "youtube-channel-analyzer",
+  "version": "1.0.0",
+  "description": "YouTube 채널 종합 분석 대시보드 - 1백만 구독자 달성을 위한 성장 분석 시스템",
+  "main": "youtube_analyzer_complete.html",
+  "scripts": {
+    "start": "python -m http.server 8000",
+    "dev": "python -m http.server 3000",
+    "build": "echo 'No build process needed for static HTML'",
+    "test": "echo 'No tests specified'"
+  },
+  "keywords": [
+    "youtube",
+    "analyzer",
+    "dashboard",
+    "channel",
+    "growth",
+    "analytics",
+    "korean"
+  ],
+  "author": "Lrinvl1203",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lrinvl1203/channel_analyzer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Lrinvl1203/channel_analyzer/issues"
+  },
+  "homepage": "https://github.com/Lrinvl1203/channel_analyzer#readme",
+  "dependencies": {
+    "chart.js": "^4.4.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}
